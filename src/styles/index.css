@@ -1,0 +1,14 @@
+/**
+ * Global stylesheet entry point.
+ *
+ * NOTE: the Vite export loaded Bodoni Moda + Jost with `@import url(...)` from
+ * inside src/styles/fonts.css. Tailwind v4's PostCSS pipeline inlines local
+ * @import statements, which pushes the remote @import below other rules where
+ * it is invalid — and it gets stripped, silently losing both typefaces.
+ * The fonts are therefore requested with <link> tags in src/app/layout.tsx
+ * using the identical Google Fonts URL. Same files, same family names, same
+ * rendering — just loaded in a way that survives the build.
+ */
+@import './tailwind.css';
+@import './theme.css';
+@import './shell.css';

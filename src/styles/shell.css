@@ -1,0 +1,16 @@
+/**
+ * Document shell.
+ * Mirrors the inline <style> block that the Vite export placed in index.html:
+ *   html, body { height: 100%; margin: 0; }  #root { height: 100%; }
+ * Kept unlayered so it retains the same cascade precedence over Tailwind's
+ * preflight and the @layer base rules in theme.css.
+ */
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+#root {
+  height: 100%;
+}
