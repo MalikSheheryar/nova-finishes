@@ -139,11 +139,17 @@ reliable than an HTTP API. Resend is the better default.
 - **Footer email** — `src/app/App.tsx` hardcodes `info@novafinishes.co.uk` (corrected
   in revision 4 — confirm it's right). The Instagram/TikTok links still point at
   bare `instagram.com` / `tiktok.com`, and the footer says `© 2025`.
-- **Before/After slider** — no genuine "before" photo was supplied, so it shows
-  the neutral taupe kitchen behind the reference's
-  `saturate(0.5) brightness(0.88) sepia(0.12)` filter, which reads as dated. Drop
-  a real before shot into `public/images/` and update the `src` in
-  `BeforeAfterSlider`.
+- **Before/After slider** — ✅ resolved in revision 5. Now uses a genuine client
+  pair of the same kitchen (cream tongue-and-groove → dark green):
+  `kitchen-before-cream.jpg` / `kitchen-after-green.jpg`. The reference's
+  `saturate(0.5) brightness(0.88) sepia(0.12)` fake-ageing filter on the before
+  image was removed (`H4`) — it existed only to make a stock photo read as
+  "dated", and applying it to a real customer's kitchen would misrepresent it.
+  **Caveat:** the two shots were taken from different positions — the before is
+  tight on the sink run, the after is wider and includes the range. A wipe slider
+  works best with identical framing, so the cabinets don't line up as you drag.
+  A re-shot "after" from the before's exact position would fix it; failing that,
+  a side-by-side pair would read more honestly than a wipe.
 - **`NEXT_PUBLIC_SITE_URL`** must be `https://www.novafinishes.co.uk` (with the
   `www`, matching the canonical set by Vercel's apex redirect).
 

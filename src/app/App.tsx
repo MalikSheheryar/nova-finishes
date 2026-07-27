@@ -542,14 +542,14 @@ function BeforeAfterSlider() {
       >
         {/* Before */}
         <img
-          src="/images/kitchen-neutral-taupe.jpg"
+          src="/images/kitchen-before-cream.jpg"
           alt="Kitchen before NOVA spraying — original finish"
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "saturate(0.5) brightness(0.88) sepia(0.12)" }}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
         />
         {/* After */}
         <div style={{ position: "absolute", inset: 0, clipPath: `inset(0 0 0 ${pos}%)`, transition: dragging ? "none" : "clip-path 0.05s" }}>
           <img
-            src="/images/kitchen-green-brass.jpg"
+            src="/images/kitchen-after-green.jpg"
             alt="Kitchen after NOVA spraying — sprayed green Victorian cabinetry"
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
           />

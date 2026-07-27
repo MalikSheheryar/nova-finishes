@@ -15,3 +15,5 @@ next-env.d.ts
 
 # Delivery archive — 15 MB, never belongs in the repo or a deployment upload
 *.zip
+
+.vercel
