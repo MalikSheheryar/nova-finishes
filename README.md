@@ -6,12 +6,27 @@ the client's own photography wired in.
 
 The design is reproduced exactly. Not "closely" — there is an automated test
 (`npm run verify`) that proves the page source reduces to the original export
-with only 23 documented changes, and that every colour, font size, spacing
-value, transition and SVG path is unchanged.
+with only 31 documented changes, and that every colour, font size, spacing
+value, transition and SVG path is accounted for.
 
 **Revision 2:** the hero slider now runs **8 slides instead of 5**, at client
 request, to show the full colour range. That is the one intentional departure
 from the original layout — see `E1` below.
+
+**Revision 5:** two layout corrections, whitelisted as `H1`–`H3` in
+`reference/changes-extra.json`:
+
+- **Hero tagline (`H1`, `H2`).** "Premium Kitchen Spraying Specialists" was
+  `position: absolute; top: 158px` while the headline block was centred in the
+  full viewport, so on any short or wide window the serif ran straight through
+  it. The hero is now a flex column and the tagline sits in flow, so the two can
+  no longer overlap at any size. On a tall desktop it lands within ~14px of its
+  original position.
+- **Process steps (`H3`).** The five day-by-day cards kept the original grid,
+  dividers and icons; only the spacing rhythm and text sizes changed. Body copy
+  went 11px/32% → 12px/42% opacity, titles 13px → 14px, and the flat `gap: 14px`
+  was replaced with real hierarchy (20px under the icon, 10px under the day
+  label). The copy was close to unreadable at the original values.
 
 ---
 
@@ -39,34 +54,98 @@ npm run build && npm start   # production
 
 ---
 
-## ⚠️ Read this before launch
+## Quote form — how it works
 
-**The quote form does not submit anywhere.** In the reference export
-`handleSubmit` waits 1400 ms and shows the success screen — it was a prototype.
-The same stub is preserved here (`src/app/App.tsx`, `handleSubmit`). Right now:
+The form POSTs to `src/app/api/quote/route.ts`, which sends **two** emails via
+[Resend](https://resend.com):
 
-- Name, email, phone, preferred survey date, selected components, finish and
-  colour are **collected and then discarded**.
-- The uploaded kitchen photo is held in browser memory only. The copy promises
-  "We'll send your colour visualisation to your email" — nothing is sent.
+1. **Notification to the business** — full breakdown of components, quantities,
+   finish, colour, preferred survey date and the indicative estimate, with the
+   customer's photo attached. `Reply-To` is set to the customer, so hitting
+   reply in Gmail goes straight to them.
+2. **Confirmation to the customer** — branded acknowledgement with their
+   estimate.
 
-Before this goes live it needs a real endpoint (a Next.js Route Handler posting
-to email/CRM, plus object storage for the photo upload). I left the stub in
-place rather than inventing a backend, because the wiring depends on which mail
-provider and CRM the client uses. **This is the one blocking item.**
+### Setup (about 15 minutes, free)
 
-Two other content items:
+1. Create an account at **resend.com** — free tier is 3,000 emails/month,
+   100/day. No card required.
+2. **Domains → Add Domain** → enter `novafinishes.co.uk`. Resend gives you three
+   records to add in Squarespace DNS. **Read the SPF warning below first.**
+3. **API Keys → Create** → copy it (shown once).
+4. In Vercel → Settings → Environment Variables, add all three from
+   `.env.example`, scoped to Production.
+5. **Redeploy.** Env vars only apply at build time.
 
-- **Before/After slider** — no "before" photo was supplied, so it currently
-  shows the neutral taupe kitchen behind the reference's
-  `saturate(0.5) brightness(0.88) sepia(0.12)` filter, which reads as dated. Drop
-  a real before shot into `public/images/` and update the `src` in
-  `BeforeAfterSlider` when one is available.
-- Footer email (`hello@novakitchens.co.uk`), the Instagram/TikTok links
-  (both point at the bare domains), and `© 2025` all came from the export and
-  should be confirmed.
+### ⚠️ SPF: do not add a second root record
+
+This domain already has `v=spf1 include:_spf.google.com ~all` on `@` for Google
+Workspace. **A domain may only have one SPF record on a given host** — adding a
+second silently breaks email authentication for everything, including the
+client's Google Workspace mail.
+
+Resend defaults to a **subdomain** (`send.novafinishes.co.uk`), which carries its
+own SPF and leaves the root record untouched. Keep that default. If Resend ever
+offers you a root-level SPF, merge the includes into the existing record instead
+of adding a new one:
+
+```
+v=spf1 include:_spf.google.com include:amazonses.com ~all
+```
+
+Because sending is from the subdomain, `QUOTE_FROM_EMAIL` must use it — e.g.
+`quotes@send.novafinishes.co.uk`. `QUOTE_TO_EMAIL` can be any address.
+
+### Getting notified
+
+The notification email *is* the alert. To make it feel instant:
+
+- **Gmail mobile** — set the NOVA inbox to notify for all mail, or add a filter
+  on subject `New quote enquiry` with a label and high-priority notification.
+- **Free push alternative** — a Telegram bot: create one via `@BotFather`, then
+  add a `fetch` to `https://api.telegram.org/bot<TOKEN>/sendMessage` in the route
+  handler after the Resend call. Free, unlimited, instant.
+- **SMS** costs money (Twilio ~4p/message) and isn't worth it while email works.
+
+### Failure behaviour
+
+- Missing/invalid name, email or phone → `400`, message shown in the form.
+- Resend rejects or is down → `502`, the customer sees an error and the form
+  stays filled in so they can retry. **The enquiry is not silently lost.**
+- Customer confirmation failing does *not* fail the request — the business
+  notification is what matters.
+- A `company` honeypot is checked server-side and silently discards the
+  submission. Note there is currently **no hidden `company` input in the form** —
+  the client always posts `company: ""` — so this only catches bots that hit the
+  API directly and guess the field. Adding a visually-hidden input to the form
+  would make it effective against page-scraping bots.
+
+Photos are downscaled to 1600px and re-encoded as JPEG in the browser before
+upload (`compressPhoto` in `App.tsx`), keeping the request under Vercel's 4.5 MB
+body limit. Phone photos land around 200–500 KB.
+
+### Alternative: no new account
+
+If the client would rather not sign up for Resend, `nodemailer` can relay through
+their existing Google Workspace SMTP (`smtp.gmail.com:465`) using an App
+Password. Free, no DNS changes, 500 sends/day. Trade-offs: requires 2FA plus an
+App Password on the account, and SMTP from serverless is slower and less
+reliable than an HTTP API. Resend is the better default.
 
 ---
+
+## ⚠️ Still to confirm before launch
+
+- **Footer email** — `src/app/App.tsx` hardcodes `info@novafinishes.co.uk` (corrected
+  in revision 4 — confirm it's right). The Instagram/TikTok links still point at
+  bare `instagram.com` / `tiktok.com`, and the footer says `© 2025`.
+- **Before/After slider** — no genuine "before" photo was supplied, so it shows
+  the neutral taupe kitchen behind the reference's
+  `saturate(0.5) brightness(0.88) sepia(0.12)` filter, which reads as dated. Drop
+  a real before shot into `public/images/` and update the `src` in
+  `BeforeAfterSlider`.
+- **`NEXT_PUBLIC_SITE_URL`** must be `https://www.novafinishes.co.uk` (with the
+  `www`, matching the canonical set by Vercel's apex redirect).
 
 ## Project structure
 
@@ -106,7 +185,7 @@ while you do it.
 
 ---
 
-## What changed from the reference — all 23 edits
+## What changed from the reference — all 27 edits
 
 `npm run verify` reverse-applies this exact list and asserts the result is
 byte-identical to `reference/App.reference.tsx`.
@@ -152,8 +231,23 @@ are automatic and consistent:
 
 The before/after slider was left exactly as delivered, as requested.
 
+### Quote form wiring (4) — revision 3
+
+| # | Change | Why |
+| --- | --- | --- |
+| F1 | `compressPhoto()` helper added | Downscale uploads under Vercel's body limit |
+| F2 | `sendError` state | Surface failures to the customer |
+| F3 | `handleSubmit` POSTs to `/api/quote` | Replaces the export's 1400 ms stub |
+| F4 | Error message element in the form | Was no failure path at all |
+
+F4 is the only one that adds anything visible, and only when a send fails. It
+introduces one new colour (`#E4A0A0`) and two rgba values — the parity test
+derives its expectations from the change blocks themselves, so these are
+accounted for rather than allow-listed by hand.
+
 **Nothing else was touched** — no colour, spacing, font, animation, breakpoint,
-z-index, pricing constant or SVG coordinate. The parity test confirms:
+z-index, pricing constant or SVG coordinate outside those blocks. The parity
+test confirms:
 
 ```
 hex colours          : 22 distinct /  77 total — identical

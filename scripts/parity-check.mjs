@@ -25,6 +25,12 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(path.join(root, p), "utf8");
 
+// Change set added after the initial port (quote form wiring). Stored as JSON so
+// the exact source strings live in one place rather than being escaped twice.
+const EXTRA_CHANGES = JSON.parse(
+  readFileSync(path.join(root, "reference/changes-extra.json"), "utf8")
+);
+
 let failures = 0;
 const pass = (m) => console.log(`  \u001b[32m✓\u001b[0m ${m}`);
 const fail = (m) => {
@@ -132,6 +138,7 @@ const CHANGES = [
     ['alt="Brass cup handles on a sprayed green Victorian kitchen"', 'alt="Gold kitchen fittings detail"', "C5"],
     ['alt="Sprayed neutral shaker kitchen with marble worktops"', 'alt="Modern kitchen with fruit arrangement"', "C6"],
   ].map(([port, ref, id]) => ({ id, why: "alt text", port, ref })),
+  ...EXTRA_CHANGES,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -170,7 +177,7 @@ if (rebuilt === reference) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-console.log("\n2. Style-literal multisets (independent of the transform list)");
+console.log("\n2. Style-literal multisets (reference ± whitelisted change blocks)");
 
 const multiset = (s, re) => {
   const m = new Map();
@@ -178,13 +185,24 @@ const multiset = (s, re) => {
   return m;
 };
 const compare = (label, re) => {
+  // Expected = the reference's literals, adjusted by exactly what the
+  // whitelisted change blocks add and remove. Derived automatically, so adding
+  // a documented change never requires hand-editing an allowlist — but any
+  // literal that moves OUTSIDE those blocks still fails loudly.
   const a = multiset(reference, re);
+  const bump = (x, d) => a.set(x, (a.get(x) ?? 0) + d);
+  for (const c of CHANGES) {
+    for (const x of c.port.match(re) ?? []) bump(x, +1);
+    for (const x of c.ref.match(re) ?? []) bump(x, -1);
+  }
+  for (const [k, v] of [...a]) if (v <= 0) a.delete(k);
+
   const b = multiset(ported, re);
   const diffs = [];
   for (const [k, v] of a) if (b.get(k) !== v) diffs.push(`-${k} (${v} → ${b.get(k) ?? 0})`);
   for (const [k, v] of b) if (!a.has(k)) diffs.push(`+${k} (0 → ${v})`);
   const total = [...a.values()].reduce((x, y) => x + y, 0);
-  if (diffs.length === 0) pass(`${label}: ${a.size} distinct / ${total} total — identical`);
+  if (diffs.length === 0) pass(`${label}: ${a.size} distinct / ${total} total — as expected`);
   else {
     fail(`${label}: ${diffs.length} difference(s)`);
     diffs.slice(0, 8).forEach((d) => console.log(`      ${d}`));

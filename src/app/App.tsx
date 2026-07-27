@@ -56,6 +56,33 @@ const COLOUR_SWATCHES = [
   { name: "Custom", brand: "", hex: null },
 ];
 
+// ─── Quote submission helpers ─────────────────────────────────────────────────
+
+/**
+ * Phone photos are routinely 4–12 MB, which exceeds the request body limit on
+ * Vercel serverless functions. Downscale to 1600px on the long edge and
+ * re-encode as JPEG — typically 200–500 KB, and plenty for a survey reference.
+ */
+async function compressPhoto(file: File): Promise<{ filename: string; base64: string } | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    const base64 = dataUrl.split(",")[1];
+    if (!base64 || base64.length > 3_500_000) return null;
+    return { filename: file.name.replace(/\.[^.]+$/, "") + ".jpg", base64 };
+  } catch {
+    return null;
+  }
+}
+
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
 // SSR-safe equivalent of the original resize listener. Same 768px breakpoint,
@@ -1193,6 +1220,7 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [preferredDate, setPreferredDate] = useState<Date | null>(null);
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const currentGuide = GUIDE_STEPS[guideStep];
   const qty = quantities[currentGuide?.type] || 0;
@@ -1206,9 +1234,36 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSending(true);
-    await new Promise((r) => setTimeout(r, 1400));
-    setStep("done");
-    setSending(false);
+    setSendError(null);
+    try {
+      const photo = kitchenPhoto ? await compressPhoto(kitchenPhoto) : null;
+      const res = await fetch("/api/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          preferredDate: preferredDate ? preferredDate.toISOString() : null,
+          finish,
+          colour,
+          customColour,
+          quantities,
+          investment,
+          photo,
+          company: "", // honeypot
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "We couldn't send your enquiry. Please try again.");
+      }
+      setStep("done");
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setSending(false);
+    }
   };
 
   const btnStyle = (active = false): React.CSSProperties => ({
@@ -1560,6 +1615,11 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
                   </label>
                   <BookingCalendar selected={preferredDate} onChange={setPreferredDate} />
                 </div>
+                {sendError && (
+                  <p role="alert" style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "12px", lineHeight: 1.6, color: "#E4A0A0", background: "rgba(228,160,160,0.07)", border: "1px solid rgba(228,160,160,0.22)", borderRadius: "2px", padding: "11px 14px", margin: 0 }}>
+                    {sendError}
+                  </p>
+                )}
                 <div style={{ display: "flex", gap: "12px", marginTop: "8px" }}>
                   <button type="button" onClick={() => setStep("colour")} style={{ ...btnStyle(), padding: "14px 24px" }}>← Back</button>
                   <button type="submit" disabled={sending} style={{ ...btnStyle(true), flex: 1, opacity: sending ? 0.7 : 1, cursor: sending ? "default" : "pointer" }}>
@@ -1758,7 +1818,7 @@ export default function App() {
       {/* Footer */}
       <footer style={{ padding: isMobile ? "36px 20px 120px" : "44px 56px 120px", borderTop: "1px solid rgba(240,232,220,0.07)", background: "#07050A", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "20px" }}>
         <ImageWithFallback src={novaLogo} alt="NOVA" style={{ height: "28px", width: "auto", objectFit: "contain", filter: "brightness(0) invert(1)" }} />
-        <span style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "12px", color: "rgba(240,232,220,0.3)", letterSpacing: "0.03em" }}>hello@novakitchens.co.uk</span>
+        <span style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "12px", color: "rgba(240,232,220,0.3)", letterSpacing: "0.03em" }}>info@novafinishes.co.uk</span>
         <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
           {/* Instagram */}
           <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(240,232,220,0.35)", transition: "color 0.2s", display: "flex" }}

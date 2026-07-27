@@ -1,0 +1,50 @@
+[
+  {
+    "id": "F1",
+    "why": "photo compression helper (keeps request under Vercel's body limit)",
+    "port": "// ─── Quote submission helpers ─────────────────────────────────────────────────\n\n/**\n * Phone photos are routinely 4–12 MB, which exceeds the request body limit on\n * Vercel serverless functions. Downscale to 1600px on the long edge and\n * re-encode as JPEG — typically 200–500 KB, and plenty for a survey reference.\n */\nasync function compressPhoto(file: File): Promise<{ filename: string; base64: string } | null> {\n  try {\n    const bitmap = await createImageBitmap(file);\n    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));\n    const canvas = document.createElement(\"canvas\");\n    canvas.width = Math.round(bitmap.width * scale);\n    canvas.height = Math.round(bitmap.height * scale);\n    const ctx = canvas.getContext(\"2d\");\n    if (!ctx) return null;\n    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);\n    bitmap.close?.();\n    const dataUrl = canvas.toDataURL(\"image/jpeg\", 0.82);\n    const base64 = dataUrl.split(\",\")[1];\n    if (!base64 || base64.length > 3_500_000) return null;\n    return { filename: file.name.replace(/\\.[^.]+$/, \"\") + \".jpg\", base64 };\n  } catch {\n    return null;\n  }\n}\n\n// ─── Hooks ────────────────────────────────────────────────────────────────────",
+    "ref": "// ─── Hooks ────────────────────────────────────────────────────────────────────"
+  },
+  {
+    "id": "F2",
+    "why": "submit error state",
+    "port": "  const [sending, setSending] = useState(false);\n  const [sendError, setSendError] = useState<string | null>(null);",
+    "ref": "  const [sending, setSending] = useState(false);"
+  },
+  {
+    "id": "F3",
+    "why": "real submit — POSTs to /api/quote instead of the 1400ms stub",
+    "port": "  const handleSubmit = async (e: React.FormEvent) => {\n    e.preventDefault();\n    setSending(true);\n    setSendError(null);\n    try {\n      const photo = kitchenPhoto ? await compressPhoto(kitchenPhoto) : null;\n      const res = await fetch(\"/api/quote\", {\n        method: \"POST\",\n        headers: { \"Content-Type\": \"application/json\" },\n        body: JSON.stringify({\n          name: form.name,\n          email: form.email,\n          phone: form.phone,\n          preferredDate: preferredDate ? preferredDate.toISOString() : null,\n          finish,\n          colour,\n          customColour,\n          quantities,\n          investment,\n          photo,\n          company: \"\", // honeypot\n        }),\n      });\n      if (!res.ok) {\n        const data = await res.json().catch(() => ({}));\n        throw new Error(data.error || \"We couldn't send your enquiry. Please try again.\");\n      }\n      setStep(\"done\");\n    } catch (err) {\n      setSendError(err instanceof Error ? err.message : \"Something went wrong. Please try again.\");\n    } finally {\n      setSending(false);\n    }\n  };",
+    "ref": "  const handleSubmit = async (e: React.FormEvent) => {\n    e.preventDefault();\n    setSending(true);\n    await new Promise((r) => setTimeout(r, 1400));\n    setStep(\"done\");\n    setSending(false);\n  };"
+  },
+  {
+    "id": "F4",
+    "why": "error message surfaced above the form buttons",
+    "port": "                {sendError && (\n                  <p role=\"alert\" style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 300, fontSize: \"12px\", lineHeight: 1.6, color: \"#E4A0A0\", background: \"rgba(228,160,160,0.07)\", border: \"1px solid rgba(228,160,160,0.22)\", borderRadius: \"2px\", padding: \"11px 14px\", margin: 0 }}>\n                    {sendError}\n                  </p>\n                )}\n                <div style={{ display: \"flex\", gap: \"12px\", marginTop: \"8px\" }}>",
+    "ref": "                <div style={{ display: \"flex\", gap: \"12px\", marginTop: \"8px\" }}>"
+  },
+  {
+    "id": "G1",
+    "why": "footer email corrected to the real business address",
+    "port": ">info@novafinishes.co.uk</span>",
+    "ref": ">hello@novakitchens.co.uk</span>"
+  },
+  {
+    "id": "H1",
+    "why": "hero becomes a flex column so the tagline and headline share the height",
+    "port": "<section style={{ position: \"relative\", height: \"100svh\", minHeight: 600, overflow: \"hidden\", background: \"#0E0B08\", display: \"flex\", flexDirection: \"column\" }}>",
+    "ref": "<section style={{ position: \"relative\", height: \"100svh\", minHeight: 600, overflow: \"hidden\", background: \"#0E0B08\" }}>"
+  },
+  {
+    "id": "H2",
+    "why": "tagline moved into flow (was absolute top:158px and overlapped the headline on short viewports)",
+    "port": "      {/* Tagline — near the top, but in flow so it can never collide with the headline */}\n      <div style={{ position: \"relative\", zIndex: 2, flexShrink: 0, display: \"flex\", justifyContent: \"center\", paddingTop: \"clamp(100px, 15vh, 158px)\" }}>\n        <p style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 500, fontSize: \"clamp(11px,3.2vw,19px)\", letterSpacing: \"clamp(0.08em,1.2vw,0.18em)\", color: \"rgba(247,244,239,0.88)\", textTransform: \"uppercase\", margin: 0, textShadow: \"0 1px 16px rgba(0,0,0,0.7)\", textAlign: \"center\", padding: \"0 24px\", lineHeight: 1.6, maxWidth: \"min(900px, 100%)\", boxSizing: \"border-box\" }}>\n          Premium Kitchen Spraying Specialists\n        </p>\n      </div>\n\n      {/* Center content — fills the space below the tagline; bottom padding reserves the dot row */}\n      <div style={{ position: \"relative\", zIndex: 1, flex: 1, minHeight: 0, display: \"flex\", flexDirection: \"column\", alignItems: \"center\", justifyContent: \"center\", textAlign: \"center\", padding: \"0 32px\", paddingBottom: \"clamp(96px, 14vh, 140px)\" }}>\n",
+    "ref": "      {/* Tagline — pinned near top */}\n      <div style={{ position: \"absolute\", top: \"158px\", left: 0, right: 0, display: \"flex\", justifyContent: \"center\", zIndex: 2 }}>\n        <p style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 500, fontSize: \"clamp(11px,3.2vw,19px)\", letterSpacing: \"clamp(0.08em,1.2vw,0.18em)\", color: \"rgba(247,244,239,0.88)\", textTransform: \"uppercase\", margin: 0, textShadow: \"0 1px 16px rgba(0,0,0,0.7)\", textAlign: \"center\", padding: \"0 12px\" }}>\n          Premium Kitchen Spraying Specialists\n        </p>\n      </div>\n\n      {/* Center content */}\n      <div style={{ position: \"absolute\", inset: 0, display: \"flex\", flexDirection: \"column\", alignItems: \"center\", justifyContent: \"center\", textAlign: \"center\", padding: \"0 32px\" }}>\n"
+  },
+  {
+    "id": "H3",
+    "why": "process step spacing rhythm + larger, higher-contrast step copy",
+    "port": "          <div key={s.day} style={{ padding: isMobile ? \"40px 16px\" : \"56px 26px 60px\", display: \"flex\", flexDirection: \"column\", alignItems: \"center\", textAlign: \"center\", borderRight: isMobile ? \"none\" : (i < 4 ? \"1px solid rgba(240,232,220,0.05)\" : \"none\"), borderBottom: isMobile ? \"1px solid rgba(240,232,220,0.05)\" : \"none\", gridColumn: isMobile && i === 4 ? \"1 / -1\" : undefined }}>\n            <div style={{ display: \"flex\", marginBottom: \"20px\" }}>{s.icon}</div>\n            <span style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 200, fontSize: \"9px\", letterSpacing: \"0.22em\", textTransform: \"uppercase\", color: \"rgba(196,160,88,0.62)\" }}>{s.day}</span>\n            <h3 style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 400, fontSize: \"14px\", letterSpacing: \"0.06em\", color: \"#F0E8DC\", margin: \"10px 0 0\", lineHeight: 1.5, whiteSpace: \"pre-line\" }}>{s.title}</h3>\n            <p style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 300, fontSize: \"12px\", color: \"rgba(240,232,220,0.42)\", margin: \"14px 0 0\", lineHeight: 1.75, maxWidth: \"215px\" }}>{s.desc}</p>\n          </div>",
+    "ref": "          <div key={s.day} style={{ padding: \"44px 20px\", display: \"flex\", flexDirection: \"column\", alignItems: \"center\", textAlign: \"center\", gap: \"14px\", borderRight: isMobile ? \"none\" : (i < 4 ? \"1px solid rgba(240,232,220,0.05)\" : \"none\"), borderBottom: isMobile ? \"1px solid rgba(240,232,220,0.05)\" : \"none\", gridColumn: isMobile && i === 4 ? \"1 / -1\" : undefined }}>\n            <div>{s.icon}</div>\n            <span style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 200, fontSize: \"9px\", letterSpacing: \"0.22em\", textTransform: \"uppercase\", color: \"rgba(196,160,88,0.55)\" }}>{s.day}</span>\n            <h3 style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 400, fontSize: \"13px\", letterSpacing: \"0.06em\", color: \"#F0E8DC\", margin: 0, lineHeight: 1.4, whiteSpace: \"pre-line\" }}>{s.title}</h3>\n            <p style={{ fontFamily: \"'Jost', sans-serif\", fontWeight: 300, fontSize: \"11px\", color: \"rgba(240,232,220,0.32)\", margin: 0, lineHeight: 1.7 }}>{s.desc}</p>\n          </div>"
+  }
+]
