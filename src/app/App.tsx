@@ -1821,7 +1821,7 @@ export default function App() {
         <span style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "12px", color: "rgba(240,232,220,0.3)", letterSpacing: "0.03em" }}>info@novafinishes.co.uk</span>
         <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
           {/* Instagram */}
-          <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(240,232,220,0.35)", transition: "color 0.2s", display: "flex" }}
+          <a href="https://www.instagram.com/novafinishes" aria-label="NOVA Kitchens on Instagram" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(240,232,220,0.35)", transition: "color 0.2s", display: "flex" }}
             onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#F0E8DC"; }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(240,232,220,0.35)"; }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1831,7 +1831,7 @@ export default function App() {
             </svg>
           </a>
           {/* TikTok */}
-          <a href="https://tiktok.com" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(240,232,220,0.35)", transition: "color 0.2s", display: "flex" }}
+          <a href="https://www.tiktok.com/@novafinishes" aria-label="NOVA Kitchens on TikTok" target="_blank" rel="noopener noreferrer" style={{ color: "rgba(240,232,220,0.35)", transition: "color 0.2s", display: "flex" }}
             onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#F0E8DC"; }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(240,232,220,0.35)"; }}>
             <svg width="16" height="18" viewBox="0 0 24 24" fill="currentColor">

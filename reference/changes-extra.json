@@ -53,5 +53,17 @@
     "port": "style={{ position: \"absolute\", inset: 0, width: \"100%\", height: \"100%\", objectFit: \"cover\" }}",
     "ref": "style={{ position: \"absolute\", inset: 0, width: \"100%\", height: \"100%\", objectFit: \"cover\", filter: \"saturate(0.5) brightness(0.88) sepia(0.12)\" }}",
     "once": true
+  },
+  {
+    "id": "G2",
+    "why": "Instagram icon points at the real NOVA account (was the bare domain)",
+    "port": "<a href=\"https://www.instagram.com/novafinishes\" aria-label=\"NOVA Kitchens on Instagram\" target=\"_blank\"",
+    "ref": "<a href=\"https://instagram.com\" target=\"_blank\""
+  },
+  {
+    "id": "G3",
+    "why": "TikTok icon points at the real NOVA account (was the bare domain)",
+    "port": "<a href=\"https://www.tiktok.com/@novafinishes\" aria-label=\"NOVA Kitchens on TikTok\" target=\"_blank\"",
+    "ref": "<a href=\"https://tiktok.com\" target=\"_blank\""
   }
 ]

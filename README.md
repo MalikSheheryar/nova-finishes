@@ -137,8 +137,13 @@ reliable than an HTTP API. Resend is the better default.
 ## ⚠️ Still to confirm before launch
 
 - **Footer email** — `src/app/App.tsx` hardcodes `info@novafinishes.co.uk` (corrected
-  in revision 4 — confirm it's right). The Instagram/TikTok links still point at
-  bare `instagram.com` / `tiktok.com`, and the footer says `© 2025`.
+  in revision 4 — confirm it's right). The footer still says `© 2025`.
+- **Social links** — ✅ wired in revision 5 (`G2`, `G3`) to
+  `instagram.com/novafinishes` and `tiktok.com/@novafinishes`. The TikTok share
+  link's `?_r=…&_t=…` tracking parameters were stripped — they're per-share
+  session tokens, not part of the profile URL. Both icons also gained an
+  `aria-label`; they contain only an SVG, so screen readers previously announced
+  them as bare "link".
 - **Before/After slider** — ✅ resolved in revision 5. Now uses a genuine client
   pair of the same kitchen (cream tongue-and-groove → dark green):
   `kitchen-before-cream.jpg` / `kitchen-after-green.jpg`. The reference's
