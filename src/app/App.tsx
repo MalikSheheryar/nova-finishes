@@ -1091,116 +1091,180 @@ function Kitchen3D({
 // ─── Inside Edge Diagram ──────────────────────────────────────────────────────
 
 /**
- * Close-up of one open cabinet. Only the front-facing rim around the opening is
- * gold — the carcass walls, back panel and shelves stay dark, so what is and
- * isn't included reads at a glance. Same oblique language as Kitchen3D.
+ * Close-up of one open wall cabinet, drawn as a solid box rather than a flat
+ * elevation: the carcass shows its top and right side, so the door in front of
+ * it reads as a door and not as a side panel.
+ *
+ * Only the front-facing rim around the opening is gold. Carcass walls, back
+ * panel and shelves stay dark, so what is and isn't included reads at a glance.
  */
-function CabinetEdge3D({ selected }: { selected: boolean }) {
+function CabinetEdge3D({ selected, isMobile }: { selected: boolean; isMobile: boolean }) {
   const pulse = usePulse();
 
   const gold  = (a: number) => `rgba(196,160,88,${a.toFixed(2)})`;
   const cream = (a: number) => `rgba(240,232,220,${a.toFixed(2)})`;
 
-  // Cabinet front face, and the opening cut into it. The band between the two is
-  // the rim being sold.
-  const FX0 = 108, FX1 = 372, FY0 = 44, FY1 = 292;
-  const RIM = 17;
-  const OX0 = FX0 + RIM, OX1 = FX1 - RIM, OY0 = FY0 + RIM, OY1 = FY1 - RIM;
+  // ── Real 3-D, not an oblique cheat ──────────────────────────────────────────
+  // Model space: x right, y up, z towards the viewer. z = 0 is the carcass front
+  // plane. Everything goes through one perspective camera, so receding edges
+  // converge and — crucially — the open door genuinely sits nearer the lens than
+  // the box, which is what makes it read as a door rather than a side panel.
+  const W = 216, H = 208, DEP = 124, T = 13;   // carcass size + panel thickness
+  const YAW = (-24 * Math.PI) / 180;           // turn the right-hand side into view
+  const PITCH = (12 * Math.PI) / 180;          // look slightly down onto the top
+  const CAM = 780, FOCAL = 840, CX = 330, CY = 210;
 
-  // Back panel — the opening inset inwards, giving the walls something to run to.
-  const BX0 = 168, BX1 = 322, BY0 = 92, BY1 = 250;
+  const cyw = Math.cos(YAW), syw = Math.sin(YAW);
+  const cpt = Math.cos(PITCH), spt = Math.sin(PITCH);
 
-  // Map a normalised point in the opening onto the front and back planes, so
-  // shelves can be drawn as quads spanning the depth.
-  const fx = (u: number) => OX0 + u * (OX1 - OX0);
-  const fy = (v: number) => OY0 + v * (OY1 - OY0);
-  const bx = (u: number) => BX0 + u * (BX1 - BX0);
-  const by = (v: number) => BY0 + v * (BY1 - BY0);
+  type P3 = [number, number, number];
+  const project = ([x, y, z]: P3): [number, number] => {
+    const X = x * cyw + z * syw;
+    const Zy = -x * syw + z * cyw;
+    const Y = y * cpt - Zy * spt;
+    const Z = y * spt + Zy * cpt;
+    const k = FOCAL / (CAM - Z);
+    return [CX + X * k, CY - Y * k];
+  };
+  const face = (...pts: P3[]) =>
+    "M" + pts.map((p) => project(p).map((n) => n.toFixed(1)).join(",")).join(" L") + " Z";
 
-  const shelf = (v: number) =>
-    `M${fx(0)},${fy(v)} L${fx(1)},${fy(v)} L${bx(1)},${by(v)} L${bx(0)},${by(v)} Z`;
+  const HW = W / 2, HH = H / 2;          // half width / height
+  const IW = HW - T, IH = HH - T;        // opening half-extents
+  const BZ = -DEP + T;                   // inner face of the back panel
 
-  // Rim = outer rect minus opening rect, drawn as one even-odd path.
-  const rimPath =
-    `M${FX0},${FY0} L${FX1},${FY0} L${FX1},${FY1} L${FX0},${FY1} Z ` +
-    `M${OX0},${OY0} L${OX1},${OY0} L${OX1},${OY1} L${OX0},${OY1} Z`;
+  // ── Door: hinged on the carcass's front-left edge and swung past 90° so it
+  // clears the opening. At that angle a real door shows its inner face and its
+  // hinges — which is precisely the cue that removes any ambiguity.
+  const ANG = (105 * Math.PI) / 180;
+  const DW = 190, DT = 11;                        // leaf width / thickness
+  const dx = Math.cos(ANG), dz = Math.sin(ANG);   // along the leaf, from the hinge
+  const nx = -Math.sin(ANG), nz = Math.cos(ANG);  // leaf normal (outer face)
+  /** u = distance from the hinge, t = through the leaf thickness. */
+  const D = (u: number, y: number, t = 0): P3 => [-HW + u * dx + t * nx, y, u * dz + t * nz];
 
-  const rimStroke = selected ? gold(0.85 + pulse * 0.15) : gold(0.55);
-  const rimFill   = selected ? gold(0.34 + pulse * 0.16) : gold(0.18);
+  const shelfYs = [H / 6, -H / 6];
+  const rim =
+    `${face([-HW, HH, 0], [HW, HH, 0], [HW, -HH, 0], [-HW, -HH, 0])} ` +
+    `${face([-IW, IH, 0], [IW, IH, 0], [IW, -IH, 0], [-IW, -IH, 0])}`;
+
+  const rimStroke = selected ? gold(0.74 + pulse * 0.12) : gold(0.5);
+  const LABEL = isMobile ? 18 : 12;
+  const rimAnchor = project([HW - T / 2, HH * 0.34, 0]);
+  const doorAnchor = project(D(DW * 0.5, -HH, 0));
 
   return (
-    <svg viewBox="0 0 512 336" style={{ width: "100%", maxHeight: 340 }}>
+    <svg viewBox="0 0 700 420" style={{ width: "100%", maxHeight: 372 }}>
       <defs>
+        {/* Kept tight — a wider blur reads as neon tubing rather than sprayed gold. */}
         <filter id="edgeGlow" x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur stdDeviation="4" result="b" />
+          <feGaussianBlur stdDeviation="2.6" result="b" />
           <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
         </filter>
+        <filter id="softShadow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="14" />
+        </filter>
+        {/* Sprayed-finish falloff on the rim: light from the upper left. */}
+        <linearGradient id="rimGrad" x1="0" y1="0" x2="0.85" y2="1">
+          <stop offset="0%"   stopColor={selected ? gold(0.62) : gold(0.30)} />
+          <stop offset="45%"  stopColor={selected ? gold(0.40) : gold(0.19)} />
+          <stop offset="100%" stopColor={selected ? gold(0.26) : gold(0.12)} />
+        </linearGradient>
+        <linearGradient id="topGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={cream(0.085)} /><stop offset="100%" stopColor={cream(0.035)} />
+        </linearGradient>
+        <linearGradient id="sideGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor={cream(0.055)} /><stop offset="100%" stopColor={cream(0.02)} />
+        </linearGradient>
+        <linearGradient id="doorGrad" x1="0" y1="0" x2="1" y2="0.3">
+          <stop offset="0%" stopColor={cream(0.145)} /><stop offset="100%" stopColor={cream(0.075)} />
+        </linearGradient>
+        {/* Interior falls away into the dark towards the back. */}
+        <radialGradient id="innerGrad" cx="0.62" cy="0.42" r="0.75">
+          <stop offset="0%" stopColor="rgba(24,19,13,0.95)" /><stop offset="100%" stopColor="rgba(6,5,4,1)" />
+        </radialGradient>
       </defs>
 
-      {/* ── Carcass interior: back panel, then the four receding walls ── */}
-      <rect x={BX0} y={BY0} width={BX1 - BX0} height={BY1 - BY0}
-        fill="rgba(10,8,6,0.92)" stroke={cream(0.07)} strokeWidth="0.6" />
+      {/* ── Contact shadow, so the unit sits in space rather than floating ── */}
+      <ellipse cx={CX + 6} cy={project([0, -HH, 0])[1] + 26} rx={148} ry={17}
+        fill="rgba(0,0,0,0.55)" filter="url(#softShadow)" />
 
-      {/* left wall — catches a little light */}
-      <path d={`M${OX0},${OY0} L${BX0},${BY0} L${BX0},${BY1} L${OX0},${OY1} Z`}
-        fill="rgba(14,11,8,0.85)" stroke={cream(0.06)} strokeWidth="0.6" />
-      {/* right wall */}
-      <path d={`M${OX1},${OY0} L${BX1},${BY0} L${BX1},${BY1} L${OX1},${OY1} Z`}
-        fill="rgba(10,8,6,0.95)" stroke={cream(0.05)} strokeWidth="0.6" />
-      {/* underside of the top */}
-      <path d={`M${OX0},${OY0} L${OX1},${OY0} L${BX1},${BY0} L${BX0},${BY0} Z`}
-        fill="rgba(8,6,5,0.95)" stroke={cream(0.05)} strokeWidth="0.6" />
-      {/* cabinet floor */}
-      <path d={`M${OX0},${OY1} L${OX1},${OY1} L${BX1},${BY1} L${BX0},${BY1} Z`}
-        fill="rgba(16,12,9,0.9)" stroke={cream(0.06)} strokeWidth="0.6" />
+      {/* ── Carcass exterior: top and right-hand side ── */}
+      <path d={face([-HW, HH, 0], [HW, HH, 0], [HW, HH, -DEP], [-HW, HH, -DEP])}
+        fill="url(#topGrad)" stroke={cream(0.17)} strokeWidth="0.9" />
+      <path d={face([HW, HH, 0], [HW, HH, -DEP], [HW, -HH, -DEP], [HW, -HH, 0])}
+        fill="url(#sideGrad)" stroke={cream(0.14)} strokeWidth="0.9" />
 
-      {/* ── Shelves — deliberately dark: not part of the upgrade ── */}
-      <path d={shelf(0.34)} fill="rgba(20,16,11,0.95)" stroke={cream(0.09)} strokeWidth="0.6" />
-      <path d={shelf(0.67)} fill="rgba(20,16,11,0.95)" stroke={cream(0.09)} strokeWidth="0.6" />
+      {/* ── Interior. Base fill first so nothing shows through, then only the
+             surfaces a viewer at this angle would actually see. ── */}
+      <path d={face([-IW, IH, 0], [IW, IH, 0], [IW, -IH, 0], [-IW, -IH, 0])} fill="url(#innerGrad)" />
+      <path d={face([-IW, IH, BZ], [IW, IH, BZ], [IW, -IH, BZ], [-IW, -IH, BZ])}
+        fill="rgba(9,7,5,0.96)" stroke={cream(0.07)} strokeWidth="0.6" />
+      <path d={face([-IW, IH, 0], [-IW, IH, BZ], [-IW, -IH, BZ], [-IW, -IH, 0])}
+        fill="rgba(20,16,11,0.85)" stroke={cream(0.08)} strokeWidth="0.6" />
+      <path d={face([-IW, -IH, 0], [IW, -IH, 0], [IW, -IH, BZ], [-IW, -IH, BZ])}
+        fill="rgba(15,12,8,0.9)" stroke={cream(0.08)} strokeWidth="0.6" />
 
-      {/* ── Open door, swung left — already covered by the standard finish, so it
-             stays neutral. Lifted well clear of the carcass darks, otherwise it
-             reads as a shadow rather than an open door. ── */}
+      {/* ── Shelves: solid boards with a visible front edge, kept dark because
+             they are explicitly NOT part of the upgrade ── */}
+      {shelfYs.map((ys) => (
+        <g key={ys}>
+          <path d={face([-IW, ys + 4.5, BZ], [IW, ys + 4.5, BZ], [IW, ys + 4.5, -8], [-IW, ys + 4.5, -8])}
+            fill="rgba(26,21,15,0.95)" stroke={cream(0.10)} strokeWidth="0.6" />
+          <path d={face([-IW, ys + 4.5, -8], [IW, ys + 4.5, -8], [IW, ys - 4.5, -8], [-IW, ys - 4.5, -8])}
+            fill="rgba(17,14,10,0.95)" stroke={cream(0.13)} strokeWidth="0.6" />
+        </g>
+      ))}
+
+      {/* ── The rim: the front edges of the four carcass panels, and the only
+             thing this step sells ── */}
+      <path d={rim} fillRule="evenodd" fill="url(#rimGrad)"
+        stroke={rimStroke} strokeWidth={selected ? 1.6 : 1}
+        filter={selected ? "url(#edgeGlow)" : undefined} />
+      <path d={face([-IW, IH, 0], [IW, IH, 0], [IW, -IH, 0], [-IW, -IH, 0])}
+        fill="none" stroke={selected ? gold(0.78) : gold(0.34)} strokeWidth="0.9" />
+
+      {/* ── Open door. Its free edge is ~180 units nearer the camera than the
+             carcass front, so perspective alone sells the swing. ── */}
       <g>
-        <path d={`M${FX0},${FY0} L${FX0 - 88},${FY0 + 30} L${FX0 - 88},${FY1 - 14} L${FX0},${FY1} Z`}
-          fill={cream(0.085)} stroke={cream(0.34)} strokeWidth="1" />
-        {/* tongue-and-groove hint, matching the client's real cabinetry */}
-        {[0.25, 0.5, 0.75].map((t) => (
-          <line key={t}
-            x1={FX0 - 88 * t} y1={FY0 + 30 * t}
-            x2={FX0 - 88 * t} y2={FY1 - 14 * t}
-            stroke={cream(0.17)} strokeWidth="0.6" />
+        <path d={face(D(0, HH), D(DW, HH), D(DW, HH, DT), D(0, HH, DT))}
+          fill={cream(0.075)} stroke={cream(0.26)} strokeWidth="0.8" />
+        <path d={face(D(DW, HH), D(DW, -HH), D(DW, -HH, DT), D(DW, HH, DT))}
+          fill={cream(0.19)} stroke={cream(0.34)} strokeWidth="0.8" />
+        <path d={face(D(0, HH), D(DW, HH), D(DW, -HH), D(0, -HH))}
+          fill="url(#doorGrad)" stroke={cream(0.42)} strokeWidth="1.1" />
+        {/* frame rails/stiles — visible on the back of a painted shaker door */}
+        <path d={face(D(26, HH - 26), D(DW - 26, HH - 26), D(DW - 26, -HH + 26), D(26, -HH + 26))}
+          fill="none" stroke={cream(0.24)} strokeWidth="0.8" />
+        {/* hinges, correctly mounted on the inner face beside the hinge stile */}
+        {[HH - 46, -HH + 46].map((hy) => (
+          <path key={hy} d={face(D(9, hy + 12, -2), D(34, hy + 12, -2), D(34, hy - 12, -2), D(9, hy - 12, -2))}
+            fill={cream(0.44)} stroke={cream(0.58)} strokeWidth="0.7" />
         ))}
-        {/* hinge side, and the handle on the swing edge */}
-        <line x1={FX0} y1={FY0} x2={FX0} y2={FY1} stroke={cream(0.28)} strokeWidth="1" />
-        <rect x={FX0 - 26} y={(FY0 + FY1) / 2 - 12} width="3.5" height="24" rx="1.75"
-          fill={cream(0.42)} />
       </g>
 
-      {/* ── The rim itself — the one thing this step sells ── */}
-      <path d={rimPath} fillRule="evenodd"
-        fill={rimFill} stroke={rimStroke} strokeWidth={selected ? 1.5 : 1}
-        filter={selected ? "url(#edgeGlow)" : undefined} />
-
-      {/* inner lip, so the rim reads as a solid edge rather than a flat frame */}
-      <rect x={OX0} y={OY0} width={OX1 - OX0} height={OY1 - OY0}
-        fill="none" stroke={selected ? gold(0.7) : gold(0.34)} strokeWidth="0.8" />
-
-      {/* ── Leader line to the rim ── */}
-      <line x1={FX1 + 6} y1={FY0 + RIM / 2} x2={FX1 + 52} y2={FY0 - 14}
-        stroke={selected ? gold(0.5) : cream(0.14)} strokeWidth="0.7" />
-      <circle cx={FX1 + 52} cy={FY0 - 14} r="2"
-        fill={selected ? gold(0.7) : cream(0.2)} />
-      <text x={FX1 + 60} y={FY0 - 10}
-        fontFamily="'Jost', sans-serif" fontWeight={300} fontSize="11"
-        letterSpacing="0.08em"
-        fill={selected ? gold(0.85) : cream(0.3)}>
+      {/* ── Labels: gold for what the upgrade covers, neutral for what it doesn't ── */}
+      <line x1={rimAnchor[0]} y1={rimAnchor[1]} x2={rimAnchor[0] + 78} y2={rimAnchor[1] - 34}
+        stroke={selected ? gold(0.55) : cream(0.16)} strokeWidth="0.8" />
+      <circle cx={rimAnchor[0] + 78} cy={rimAnchor[1] - 34} r="2.4"
+        fill={selected ? gold(0.8) : cream(0.24)} />
+      <text x={rimAnchor[0] + 87} y={rimAnchor[1] - 29}
+        fontFamily="'Jost', sans-serif" fontWeight={300} fontSize={LABEL} letterSpacing="0.09em"
+        fill={selected ? gold(0.88) : cream(0.34)}>
         Inner rim
+      </text>
+
+      <line x1={doorAnchor[0]} y1={doorAnchor[1]} x2={doorAnchor[0]} y2={doorAnchor[1] + 30}
+        stroke={cream(0.16)} strokeWidth="0.8" />
+      <circle cx={doorAnchor[0]} cy={doorAnchor[1] + 30} r="2.4" fill={cream(0.24)} />
+      <text x={doorAnchor[0] - 46} y={doorAnchor[1] + 30 + LABEL + 6}
+        fontFamily="'Jost', sans-serif" fontWeight={300} fontSize={LABEL} letterSpacing="0.09em"
+        fill={cream(0.34)}>
+        Door, already included
       </text>
     </svg>
   );
 }
-
 /**
  * The two-way choice under the diagram. Neither option is preselected — `value`
  * stays null until the customer commits, so the paid upgrade is never opt-out.
@@ -1611,7 +1675,7 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
               {/* Diagram */}
               <div style={{ width: "100%", minWidth: 0 }}>
                 {isEdgeStep ? (
-                  <CabinetEdge3D selected={insideEdges === true} />
+                  <CabinetEdge3D selected={insideEdges === true} isMobile={isMobile} />
                 ) : (
                   <Kitchen3D
                     quantities={quantities}
