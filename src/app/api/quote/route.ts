@@ -22,6 +22,11 @@ const PRICES: Record<string, number> = {
   glass: 65, kickboard: 20, cornice: 35, pelmet: 25,
 };
 
+// Inside Edge Refinement — must stay in step with EDGE_ELIGIBLE / EDGE_RATE in
+// src/app/App.tsx.
+const EDGE_ELIGIBLE = ["wall_door", "base_door", "larder", "glass"];
+const EDGE_RATE = 0.2;
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 type Payload = {
@@ -34,6 +39,10 @@ type Payload = {
   customColour?: string;
   quantities?: Record<string, number>;
   investment?: number;
+  /** Inside Edge Refinement upgrade — the customer's explicit choice. */
+  insideEdges?: boolean;
+  /** Sent for reference; recomputed server-side before it reaches the email. */
+  edgeCost?: number;
   photo?: { filename: string; base64: string } | null;
   /** Honeypot — real users never fill this in. */
   company?: string;
@@ -111,9 +120,18 @@ export async function POST(request: Request) {
 
   const quantities = body.quantities ?? {};
   const lineItems = buildLineItems(quantities);
-  // Recomputed server-side rather than trusting body.investment — otherwise the
-  // headline total in the email can contradict the line items below it.
-  const investment = Math.round(lineItems.reduce((a, li) => a + li.total, 0) * 1.2);
+  // Recomputed server-side rather than trusting body.investment / body.edgeCost —
+  // otherwise the headline total in the email can contradict the line items.
+  // `insideEdges` is a genuine user choice, so that flag is taken as sent.
+  const insideEdges = body.insideEdges === true;
+  const edgeCost = insideEdges
+    ? Math.round(
+        Object.entries(quantities)
+          .filter(([type]) => EDGE_ELIGIBLE.includes(type))
+          .reduce((sum, [type, n]) => sum + Math.max(0, Number(n) || 0) * (PRICES[type] ?? 0), 0) * EDGE_RATE
+      )
+    : 0;
+  const investment = Math.round(lineItems.reduce((a, li) => a + li.total, 0) * 1.2) + edgeCost;
   const finish = body.finish ? body.finish[0].toUpperCase() + body.finish.slice(1) : null;
   const colour = (body.customColour || "").trim() || body.colour || null;
   const surveyDate = formatDate(body.preferredDate);
@@ -162,6 +180,12 @@ export async function POST(request: Request) {
               </thead>
               <tbody>${rows}</tbody>
             </table>
+            <p style="margin:14px 0 0;padding:10px 12px;font-size:14px;background:${insideEdges ? "#faf8f4" : "#f6f6f6"};border-left:3px solid ${insideEdges ? "#C4A058" : "#ddd"};">
+              <strong>Inside Edge Refinement:</strong>
+              ${insideEdges && edgeCost > 0
+                ? `<span style="color:#8a6d1f;">TAKEN — +£${edgeCost.toLocaleString("en-GB")}</span> <span style="color:#888;font-size:12px;">(20% of eligible doors)</span>`
+                : `<span style="color:#888;">Not taken</span>`}
+            </p>
             <p style="text-align:right;margin:16px 0 0;font-size:17px;">
               Indicative estimate: <strong>£${investment.toLocaleString("en-GB")}</strong>
               <span style="color:#888;font-size:12px;"> incl. VAT</span>
@@ -195,6 +219,9 @@ export async function POST(request: Request) {
           ? `<div style="margin:22px 0;padding:18px 20px;background:#faf8f4;border-left:3px solid #C4A058;">
               <p style="margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#8a7a5c;">Your indicative estimate</p>
               <p style="margin:6px 0 0;font-size:26px;">£${investment.toLocaleString("en-GB")}</p>
+              ${insideEdges && edgeCost > 0
+                ? `<p style="margin:8px 0 0;font-size:13px;color:#6b6b6b;">Includes Inside Edge Refinement (+£${edgeCost.toLocaleString("en-GB")}) — the visible front edges of your cabinet openings, sprayed to match. A seamless colour finish, even when your cupboards are open.</p>`
+                : ""}
               <p style="margin:4px 0 0;font-size:12px;color:#888;">Including VAT. Confirmed after your free survey.</p>
             </div>`
           : ""

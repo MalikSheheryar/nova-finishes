@@ -6,7 +6,7 @@ the client's own photography wired in.
 
 The design is reproduced exactly. Not "closely" — there is an automated test
 (`npm run verify`) that proves the page source reduces to the original export
-with only 31 documented changes, and that every colour, font size, spacing
+with only 41 documented changes, and that every colour, font size, spacing
 value, transition and SVG path is accounted for.
 
 **Revision 2:** the hero slider now runs **8 slides instead of 5**, at client
@@ -134,6 +134,57 @@ reliable than an HTTP API. Resend is the better default.
 
 ---
 
+## Inside Edge Refinement — step 10 (revision 6)
+
+The 10th and final sub-step of the Kitchen walkthrough, sitting after all nine
+component steps and before Finish. Offers a 20% upgrade to spray the visible
+front rims of cabinet openings. Registered as `S1`–`S8` in
+`reference/changes-extra.json`.
+
+**Structure.** `GUIDE_STEPS` deliberately stays at 9 entries — they drive
+`Kitchen3D`, the quantity stepper and the estimate line items, and a fake 10th
+component would have polluted all three. Instead `guideStep` is allowed to reach
+`GUIDE_STEPS.length`, and `isEdgeStep` swaps the body. The top-level `StepLabel`
+("Kitchen / Finish / Colour / Estimate") is untouched.
+
+**Pricing.** `(wall_door + base_door + larder + glass) × 20%`, rounded to the
+pound. Drawer fronts, end panels, kickboards, cornice and pelmet are excluded —
+no exposed opening sits behind them. Verified against the client's own worked
+example: his £2,000 of eligible doors → £400. Both `App.tsx` and
+`api/quote/route.ts` define `EDGE_ELIGIBLE` / `EDGE_RATE`; they must stay in step
+(the existing `PRICES` duplication has the same constraint).
+
+### ⚠️ Two things for the client to confirm
+
+1. **VAT on the upgrade.** Every other line in the estimate is
+   `qty × price × 1.2`. The brief's formula applies the 20% to the **ex-VAT**
+   door subtotal, so the upgrade alone carries no VAT. It is implemented exactly
+   as specified, but the numbers differ: on a typical kitchen (10 wall, 12 base,
+   4 tall, 2 glass, 8 drawers) the upgrade shows **+£292**, where charging it
+   consistently with everything else would be **+£350** — about £58 under per
+   kitchen, and more on larger jobs. It is labelled "estimate only · inc. VAT"
+   and confirmed after survey, so nothing is mis-invoiced, but the quoted figure
+   is low. One-line fix if he wants consistency: multiply `edgeCostFor` by `1.2`
+   (and the same expression in `route.ts`).
+2. **Copy deviation.** The client wrote "sprayed to match your **chosen**
+   colour", but also placed this screen *before* the colour step — nothing is
+   chosen yet. Changed to "your kitchen colour".
+
+### Decisions taken where the brief was open
+
+- **Neither option preselected.** `insideEdges` starts `null` and `Continue` is
+  disabled with a "Choose an option to continue" prompt. The strictest reading of
+  "do not preselect the paid option".
+- **Zero eligible doors.** The screen still shows, with the paid card disabled and
+  the reason given ("Needs kitchen, base, tall or glass cabinet doors"). Never
+  offers "+£0" as a purchase, never silently skips.
+- **Taking the upgrade, then removing every eligible door** clears the choice back
+  to `null` rather than carrying a silent "+£0 upgrade" into the quote email.
+- **Server recomputes.** `body.edgeCost` and `body.investment` are accepted but
+  never read — both are derived from `quantities` server-side, so a tampered
+  client cannot put a false total in the business's email. Only the `insideEdges`
+  boolean is taken as sent, since it is a genuine user choice.
+
 ## ⚠️ Still to confirm before launch
 
 - **Footer email** — `src/app/App.tsx` hardcodes `info@novafinishes.co.uk` (corrected
@@ -196,7 +247,7 @@ while you do it.
 
 ---
 
-## What changed from the reference — all 27 edits
+## What changed from the reference — all 41 edits
 
 `npm run verify` reverse-applies this exact list and asserts the result is
 byte-identical to `reference/App.reference.tsx`.

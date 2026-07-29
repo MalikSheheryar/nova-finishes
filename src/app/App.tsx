@@ -44,6 +44,20 @@ const PRICES: Record<ComponentType, number> = {
   kickboard: 20, cornice: 35, pelmet: 25,
 };
 
+// ─── Inside Edge Refinement ───────────────────────────────────────────────────
+// A 20% uplift charged only on components that sit in front of an open carcass —
+// those are the ones with a visible front rim to spray. Drawer fronts, end
+// panels, kickboards, cornice and pelmet have no exposed opening behind them and
+// are deliberately excluded.
+const EDGE_ELIGIBLE: ComponentType[] = ["wall_door", "base_door", "larder", "glass"];
+const EDGE_RATE = 0.2;
+
+const edgeCostFor = (q: Partial<Record<ComponentType, number>>) =>
+  Math.round(EDGE_ELIGIBLE.reduce((sum, t) => sum + (q[t] ?? 0) * PRICES[t], 0) * EDGE_RATE);
+
+// The walkthrough has 9 component-quantity steps plus the Inside Edge screen.
+const TOTAL_GUIDE_STEPS = GUIDE_STEPS.length + 1;
+
 
 const COLOUR_SWATCHES = [
   { name: "Railings", brand: "F&B", hex: "#2C3336" },
@@ -587,13 +601,22 @@ function BeforeAfterSlider() {
 
 const PER_6FT: Partial<Record<ComponentType, true>> = { kickboard: true, cornice: true, pelmet: true };
 
-function InvestmentPanel({ quantities }: { quantities: Partial<Record<ComponentType, number>> }) {
+function InvestmentPanel({ quantities, insideEdges = null, edgeCost = 0 }: {
+  quantities: Partial<Record<ComponentType, number>>;
+  insideEdges?: boolean | null;
+  edgeCost?: number;
+}) {
   const subtotal = (Object.keys(quantities) as ComponentType[]).reduce((a, t) => a + (quantities[t] || 0) * PRICES[t], 0);
-  const price    = Math.round(subtotal * 1.2);
-  const saving   = Math.round(price * 4.2);
+  const basePrice = Math.round(subtotal * 1.2);
+  const edge      = insideEdges === true ? edgeCost : 0;
+  const price     = basePrice + edge;
+  const saving    = Math.round(price * 4.2);
+  const showEdge  = edge > 0;
 
   const animPrice = useAnimatedNumber(price);
   const animSav   = useAnimatedNumber(saving);
+  const animBase  = useAnimatedNumber(basePrice);
+  const animEdge  = useAnimatedNumber(edge);
   const [prev, setPrev] = useState(price);
   const [flash, setFlash] = useState(false);
 
@@ -658,6 +681,30 @@ function InvestmentPanel({ quantities }: { quantities: Partial<Record<ComponentT
               </div>
             ))}
           </div>
+        </>
+      )}
+
+      {/* ── Inside edge refinement — three-line delta ── */}
+      {showEdge && (
+        <>
+          <div style={{ height: "1px", background: "rgba(196,160,88,0.18)", marginBottom: "14px" }} />
+          <div style={{ display: "flex", flexDirection: "column", gap: "7px", marginBottom: "14px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <span style={{ ...jost("11px", 300, 0.45) }}>Current estimate</span>
+              <span style={{ ...jost("11px", 300, 0.45), whiteSpace: "nowrap" as const }}>£{animBase.toLocaleString()}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <span style={{ ...jost("11px", 300), color: "rgba(196,160,88,0.85)" }}>Inside edge refinement</span>
+              <span style={{ ...jost("11px", 400), color: "#C4A058", whiteSpace: "nowrap" as const }}>+£{animEdge.toLocaleString()}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px", paddingTop: "7px", borderTop: "1px solid rgba(240,232,220,0.07)" }}>
+              <span style={{ ...jost("11px", 400, 0.72) }}>Updated estimate</span>
+              <span style={{ ...jost("12px", 400, 0.9), whiteSpace: "nowrap" as const }}>£{animPrice.toLocaleString()}</span>
+            </div>
+          </div>
+          <p style={{ ...jost("10px", 300, 0.3), lineHeight: 1.65, fontStyle: "italic" as const, marginBottom: "20px" }}>
+            A seamless colour finish, even when your cupboards are open.
+          </p>
         </>
       )}
 
@@ -1041,6 +1088,207 @@ function Kitchen3D({
   );
 }
 
+// ─── Inside Edge Diagram ──────────────────────────────────────────────────────
+
+/**
+ * Close-up of one open cabinet. Only the front-facing rim around the opening is
+ * gold — the carcass walls, back panel and shelves stay dark, so what is and
+ * isn't included reads at a glance. Same oblique language as Kitchen3D.
+ */
+function CabinetEdge3D({ selected }: { selected: boolean }) {
+  const pulse = usePulse();
+
+  const gold  = (a: number) => `rgba(196,160,88,${a.toFixed(2)})`;
+  const cream = (a: number) => `rgba(240,232,220,${a.toFixed(2)})`;
+
+  // Cabinet front face, and the opening cut into it. The band between the two is
+  // the rim being sold.
+  const FX0 = 108, FX1 = 372, FY0 = 44, FY1 = 292;
+  const RIM = 17;
+  const OX0 = FX0 + RIM, OX1 = FX1 - RIM, OY0 = FY0 + RIM, OY1 = FY1 - RIM;
+
+  // Back panel — the opening inset inwards, giving the walls something to run to.
+  const BX0 = 168, BX1 = 322, BY0 = 92, BY1 = 250;
+
+  // Map a normalised point in the opening onto the front and back planes, so
+  // shelves can be drawn as quads spanning the depth.
+  const fx = (u: number) => OX0 + u * (OX1 - OX0);
+  const fy = (v: number) => OY0 + v * (OY1 - OY0);
+  const bx = (u: number) => BX0 + u * (BX1 - BX0);
+  const by = (v: number) => BY0 + v * (BY1 - BY0);
+
+  const shelf = (v: number) =>
+    `M${fx(0)},${fy(v)} L${fx(1)},${fy(v)} L${bx(1)},${by(v)} L${bx(0)},${by(v)} Z`;
+
+  // Rim = outer rect minus opening rect, drawn as one even-odd path.
+  const rimPath =
+    `M${FX0},${FY0} L${FX1},${FY0} L${FX1},${FY1} L${FX0},${FY1} Z ` +
+    `M${OX0},${OY0} L${OX1},${OY0} L${OX1},${OY1} L${OX0},${OY1} Z`;
+
+  const rimStroke = selected ? gold(0.85 + pulse * 0.15) : gold(0.55);
+  const rimFill   = selected ? gold(0.34 + pulse * 0.16) : gold(0.18);
+
+  return (
+    <svg viewBox="0 0 512 336" style={{ width: "100%", maxHeight: 340 }}>
+      <defs>
+        <filter id="edgeGlow" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="4" result="b" />
+          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+
+      {/* ── Carcass interior: back panel, then the four receding walls ── */}
+      <rect x={BX0} y={BY0} width={BX1 - BX0} height={BY1 - BY0}
+        fill="rgba(10,8,6,0.92)" stroke={cream(0.07)} strokeWidth="0.6" />
+
+      {/* left wall — catches a little light */}
+      <path d={`M${OX0},${OY0} L${BX0},${BY0} L${BX0},${BY1} L${OX0},${OY1} Z`}
+        fill="rgba(14,11,8,0.85)" stroke={cream(0.06)} strokeWidth="0.6" />
+      {/* right wall */}
+      <path d={`M${OX1},${OY0} L${BX1},${BY0} L${BX1},${BY1} L${OX1},${OY1} Z`}
+        fill="rgba(10,8,6,0.95)" stroke={cream(0.05)} strokeWidth="0.6" />
+      {/* underside of the top */}
+      <path d={`M${OX0},${OY0} L${OX1},${OY0} L${BX1},${BY0} L${BX0},${BY0} Z`}
+        fill="rgba(8,6,5,0.95)" stroke={cream(0.05)} strokeWidth="0.6" />
+      {/* cabinet floor */}
+      <path d={`M${OX0},${OY1} L${OX1},${OY1} L${BX1},${BY1} L${BX0},${BY1} Z`}
+        fill="rgba(16,12,9,0.9)" stroke={cream(0.06)} strokeWidth="0.6" />
+
+      {/* ── Shelves — deliberately dark: not part of the upgrade ── */}
+      <path d={shelf(0.34)} fill="rgba(20,16,11,0.95)" stroke={cream(0.09)} strokeWidth="0.6" />
+      <path d={shelf(0.67)} fill="rgba(20,16,11,0.95)" stroke={cream(0.09)} strokeWidth="0.6" />
+
+      {/* ── Open door, swung left — already covered by the standard finish, so it
+             stays neutral. Lifted well clear of the carcass darks, otherwise it
+             reads as a shadow rather than an open door. ── */}
+      <g>
+        <path d={`M${FX0},${FY0} L${FX0 - 88},${FY0 + 30} L${FX0 - 88},${FY1 - 14} L${FX0},${FY1} Z`}
+          fill={cream(0.085)} stroke={cream(0.34)} strokeWidth="1" />
+        {/* tongue-and-groove hint, matching the client's real cabinetry */}
+        {[0.25, 0.5, 0.75].map((t) => (
+          <line key={t}
+            x1={FX0 - 88 * t} y1={FY0 + 30 * t}
+            x2={FX0 - 88 * t} y2={FY1 - 14 * t}
+            stroke={cream(0.17)} strokeWidth="0.6" />
+        ))}
+        {/* hinge side, and the handle on the swing edge */}
+        <line x1={FX0} y1={FY0} x2={FX0} y2={FY1} stroke={cream(0.28)} strokeWidth="1" />
+        <rect x={FX0 - 26} y={(FY0 + FY1) / 2 - 12} width="3.5" height="24" rx="1.75"
+          fill={cream(0.42)} />
+      </g>
+
+      {/* ── The rim itself — the one thing this step sells ── */}
+      <path d={rimPath} fillRule="evenodd"
+        fill={rimFill} stroke={rimStroke} strokeWidth={selected ? 1.5 : 1}
+        filter={selected ? "url(#edgeGlow)" : undefined} />
+
+      {/* inner lip, so the rim reads as a solid edge rather than a flat frame */}
+      <rect x={OX0} y={OY0} width={OX1 - OX0} height={OY1 - OY0}
+        fill="none" stroke={selected ? gold(0.7) : gold(0.34)} strokeWidth="0.8" />
+
+      {/* ── Leader line to the rim ── */}
+      <line x1={FX1 + 6} y1={FY0 + RIM / 2} x2={FX1 + 52} y2={FY0 - 14}
+        stroke={selected ? gold(0.5) : cream(0.14)} strokeWidth="0.7" />
+      <circle cx={FX1 + 52} cy={FY0 - 14} r="2"
+        fill={selected ? gold(0.7) : cream(0.2)} />
+      <text x={FX1 + 60} y={FY0 - 10}
+        fontFamily="'Jost', sans-serif" fontWeight={300} fontSize="11"
+        letterSpacing="0.08em"
+        fill={selected ? gold(0.85) : cream(0.3)}>
+        Inner rim
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * The two-way choice under the diagram. Neither option is preselected — `value`
+ * stays null until the customer commits, so the paid upgrade is never opt-out.
+ */
+function InsideEdgeOptions({ value, onChange, edgeCost, available, isMobile }: {
+  value: boolean | null;
+  onChange: (v: boolean) => void;
+  edgeCost: number;
+  available: boolean;
+  isMobile: boolean;
+}) {
+  const card = (on: boolean, disabled = false): React.CSSProperties => ({
+    display: "flex", alignItems: "flex-start", gap: "13px",
+    width: "100%", textAlign: "left",
+    padding: isMobile ? "16px" : "18px 20px",
+    background: on ? "rgba(196,160,88,0.12)" : "rgba(240,232,220,0.02)",
+    border: `1px solid ${on ? "rgba(196,160,88,0.70)" : "rgba(240,232,220,0.10)"}`,
+    borderRadius: "3px",
+    cursor: disabled ? "default" : "pointer",
+    opacity: disabled ? 0.42 : 1,
+    boxShadow: on ? "0 0 26px rgba(196,160,88,0.10)" : "none",
+    transition: "background 0.25s, border-color 0.25s, box-shadow 0.25s",
+  });
+
+  const dot = (on: boolean) => (
+    <span style={{
+      width: "15px", height: "15px", borderRadius: "50%", flexShrink: 0, marginTop: "2px",
+      border: `1px solid ${on ? "#C4A058" : "rgba(240,232,220,0.25)"}`,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      transition: "border-color 0.25s",
+    }}>
+      {on && <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#C4A058" }} />}
+    </span>
+  );
+
+  const title = (on: boolean): React.CSSProperties => ({
+    fontFamily: "'Jost', sans-serif", fontWeight: 400, fontSize: "10px",
+    letterSpacing: "0.18em", textTransform: "uppercase",
+    color: on ? "#C4A058" : "#F0E8DC", transition: "color 0.25s",
+  });
+  const body: React.CSSProperties = {
+    fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "12px",
+    color: "rgba(240,232,220,0.42)", lineHeight: 1.6, margin: "7px 0 0",
+  };
+
+  return (
+    <div style={{ marginTop: "22px" }}>
+      <p style={{ fontFamily: "'Bodoni Moda', serif", fontSize: "19px", fontWeight: 300, color: "#F0E8DC", margin: "0 0 14px" }}>
+        Complete the finish?
+      </p>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <button type="button" onClick={() => onChange(false)} style={card(value === false)}>
+          {dot(value === false)}
+          <span style={{ minWidth: 0 }}>
+            <span style={{ ...title(value === false), display: "block" }}>Standard Finish</span>
+            <p style={body}>Doors, drawer fronts and exterior cabinet surfaces.</p>
+          </span>
+        </button>
+
+        <button type="button" onClick={() => available && onChange(true)} disabled={!available} style={card(value === true, !available)}>
+          {dot(value === true)}
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+              <span style={title(value === true)}>Add Inside Edges — +20%</span>
+              {available && (
+                <span style={{ fontFamily: "'Jost', sans-serif", fontWeight: 400, fontSize: "13px", color: "#C4A058", whiteSpace: "nowrap" }}>
+                  +£{edgeCost.toLocaleString()}
+                </span>
+              )}
+            </span>
+            <p style={body}>Visible inner cabinet rims sprayed to match your kitchen colour.</p>
+            <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "10px", letterSpacing: "0.04em", color: "rgba(196,160,88,0.65)", margin: "8px 0 0" }}>
+              {available
+                ? "+20% to selected door preparation and spraying"
+                : "Needs kitchen, base, tall or glass cabinet doors — none selected yet."}
+            </p>
+          </span>
+        </button>
+      </div>
+
+      <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "11px", color: "rgba(240,232,220,0.28)", lineHeight: 1.7, margin: "14px 0 0", maxWidth: "520px" }}>
+        Includes the visible front edges of cabinet openings only. Shelves and full cabinet interiors are not included.
+      </p>
+    </div>
+  );
+}
+
 // ─── Quote Modal ──────────────────────────────────────────────────────────────
 
 function StepLabel({ steps, current }: { steps: string[]; current: number }) {
@@ -1221,15 +1469,31 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
   const [preferredDate, setPreferredDate] = useState<Date | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  // null until the customer picks one — the paid option is never preselected.
+  const [insideEdges, setInsideEdges] = useState<boolean | null>(null);
 
   const currentGuide = GUIDE_STEPS[guideStep];
   const qty = quantities[currentGuide?.type] || 0;
   const setQty = (n: number) => setQuantities((p) => ({ ...p, [currentGuide.type]: Math.max(0, n) }));
   const stepIdx = { welcome: -1, kitchen: 0, finish: 1, colour: 2, estimate: 3, done: 3 }[step];
 
+  // The 10th sub-step: Inside Edge Refinement. GUIDE_STEPS stays at 9 entries —
+  // they drive Kitchen3D, the quantity bar and the line items — so this screen
+  // is an index past the end rather than a fake component.
+  const isEdgeStep = guideStep === GUIDE_STEPS.length;
+  const edgeCost = edgeCostFor(quantities);
+  const edgeAvailable = edgeCost > 0;
+
   const investment = Math.round(
     (Object.keys(quantities) as ComponentType[]).reduce((a, t) => a + (quantities[t] || 0) * PRICES[t], 0) * 1.2
-  );
+  ) + (insideEdges === true ? edgeCost : 0);
+
+  // If they take the upgrade and then go back and remove every eligible door,
+  // the choice no longer means anything — clear it so they pick again rather
+  // than carrying a silent "+£0 upgrade" through to the quote email.
+  useEffect(() => {
+    if (insideEdges === true && !edgeAvailable) setInsideEdges(null);
+  }, [insideEdges, edgeAvailable]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1250,6 +1514,8 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
           customColour,
           quantities,
           investment,
+          insideEdges: insideEdges === true,
+          edgeCost: insideEdges === true ? edgeCost : 0,
           photo,
           company: "", // honeypot
         }),
@@ -1330,49 +1596,71 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
               {/* Guide header */}
               <div style={{ marginBottom: "8px" }}>
                 <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 200, fontSize: "9px", letterSpacing: "0.24em", color: "rgba(240,232,220,0.28)", textTransform: "uppercase", marginBottom: "4px" }}>
-                  Step {guideStep + 1} of {GUIDE_STEPS.length}
+                  Step {guideStep + 1} of {TOTAL_GUIDE_STEPS}
                 </p>
                 <h3 style={{ fontFamily: "'Bodoni Moda', serif", fontSize: isMobile ? "26px" : "clamp(24px,3vw,36px)", fontWeight: 300, color: "#F0E8DC", margin: "0 0 4px", lineHeight: 1.2 }}>
-                  {currentGuide.label}
+                  {isEdgeStep ? "Inside Edge Refinement" : currentGuide.label}
                 </h3>
-                <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "13px", color: "rgba(240,232,220,0.38)" }}>
-                  {currentGuide.desc}
+                <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "13px", color: "rgba(240,232,220,0.38)", lineHeight: isEdgeStep ? 1.65 : undefined, maxWidth: isEdgeStep ? "560px" : undefined }}>
+                  {isEdgeStep
+                    ? "Complete the transformation by spraying the visible inner edges of your cabinet openings for a seamless finish when the doors are open."
+                    : currentGuide.desc}
                 </p>
               </div>
 
               {/* Diagram */}
               <div style={{ width: "100%", minWidth: 0 }}>
-                <Kitchen3D
-                  quantities={quantities}
-                  guideType={currentGuide.type}
-                  onTypeClick={(t) => {
-                    const idx = GUIDE_STEPS.findIndex((g) => g.type === t);
-                    if (idx >= 0) setGuideStep(idx);
-                  }}
-                />
+                {isEdgeStep ? (
+                  <CabinetEdge3D selected={insideEdges === true} />
+                ) : (
+                  <Kitchen3D
+                    quantities={quantities}
+                    guideType={currentGuide.type}
+                    onTypeClick={(t) => {
+                      const idx = GUIDE_STEPS.findIndex((g) => g.type === t);
+                      if (idx >= 0) setGuideStep(idx);
+                    }}
+                  />
+                )}
               </div>
+
+              {isEdgeStep && (
+                <InsideEdgeOptions
+                  value={insideEdges}
+                  onChange={setInsideEdges}
+                  edgeCost={edgeCost}
+                  available={edgeAvailable}
+                  isMobile={isMobile}
+                />
+              )}
 
               {/* Quantity bar */}
               <div style={{ borderTop: "1px solid rgba(240,232,220,0.07)", paddingTop: "20px", marginTop: "12px", display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: "16px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0", justifyContent: isMobile ? "center" : "flex-start" }}>
-                  <button
-                    onClick={() => setQty(qty - 1)}
-                    style={{ width: "44px", height: "44px", borderRadius: "50%", border: "1px solid rgba(240,232,220,0.12)", background: "transparent", color: "rgba(240,232,220,0.4)", cursor: qty === 0 ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s", opacity: qty === 0 ? 0.3 : 1 }}
-                  >
-                    <Minus size={15} />
-                  </button>
-                  <div style={{ width: "72px", textAlign: "center" }}>
-                    <span style={{ fontFamily: "'Bodoni Moda', serif", fontSize: "44px", fontWeight: 300, color: qty > 0 ? "#C4A058" : "rgba(240,232,220,0.2)", transition: "color 0.3s", lineHeight: 1 }}>
-                      {qty}
-                    </span>
+                {isEdgeStep ? (
+                  <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "10px", letterSpacing: "0.12em", textTransform: "uppercase", color: insideEdges === null ? "rgba(196,160,88,0.6)" : "rgba(240,232,220,0.22)", margin: 0, textAlign: isMobile ? "center" : "left" }}>
+                    {insideEdges === null ? "Choose an option to continue" : "Change your mind any time before submitting"}
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", alignItems: "center", gap: "0", justifyContent: isMobile ? "center" : "flex-start" }}>
+                    <button
+                      onClick={() => setQty(qty - 1)}
+                      style={{ width: "44px", height: "44px", borderRadius: "50%", border: "1px solid rgba(240,232,220,0.12)", background: "transparent", color: "rgba(240,232,220,0.4)", cursor: qty === 0 ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s", opacity: qty === 0 ? 0.3 : 1 }}
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <div style={{ width: "72px", textAlign: "center" }}>
+                      <span style={{ fontFamily: "'Bodoni Moda', serif", fontSize: "44px", fontWeight: 300, color: qty > 0 ? "#C4A058" : "rgba(240,232,220,0.2)", transition: "color 0.3s", lineHeight: 1 }}>
+                        {qty}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setQty(qty + 1)}
+                      style={{ width: "44px", height: "44px", borderRadius: "50%", border: "1px solid rgba(196,160,88,0.35)", background: "rgba(196,160,88,0.08)", color: "#C4A058", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s" }}
+                    >
+                      <Plus size={15} />
+                    </button>
                   </div>
-                  <button
-                    onClick={() => setQty(qty + 1)}
-                    style={{ width: "44px", height: "44px", borderRadius: "50%", border: "1px solid rgba(196,160,88,0.35)", background: "rgba(196,160,88,0.08)", color: "#C4A058", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s" }}
-                  >
-                    <Plus size={15} />
-                  </button>
-                </div>
+                )}
 
                 <div style={{ display: "flex", alignItems: "center", gap: "12px", justifyContent: isMobile ? "center" : "flex-end" }}>
                   {guideStep > 0 && (
@@ -1380,13 +1668,17 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
                       Back
                     </button>
                   )}
-                  {guideStep < GUIDE_STEPS.length - 1 ? (
-                    <button onClick={() => setGuideStep((s) => s + 1)} style={btnStyle(true)}>
-                      Continue <ArrowRight size={13} />
+                  {isEdgeStep ? (
+                    <button
+                      onClick={() => setStep("finish")}
+                      disabled={insideEdges === null}
+                      style={{ ...btnStyle(true), opacity: insideEdges === null ? 0.35 : 1, cursor: insideEdges === null ? "default" : "pointer" }}
+                    >
+                      Next: Finish <ArrowRight size={13} />
                     </button>
                   ) : (
-                    <button onClick={() => setStep("finish")} style={btnStyle(true)}>
-                      Next: Finish <ArrowRight size={13} />
+                    <button onClick={() => setGuideStep((s) => s + 1)} style={btnStyle(true)}>
+                      {guideStep === GUIDE_STEPS.length - 1 ? "Next: Inside Edges" : "Continue"} <ArrowRight size={13} />
                     </button>
                   )}
                 </div>
@@ -1396,12 +1688,12 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
             {/* Investment */}
             {!isMobile && (
               <div style={{ padding: "36px 28px" }}>
-                <InvestmentPanel quantities={quantities} />
+                <InvestmentPanel quantities={quantities} insideEdges={insideEdges} edgeCost={edgeCost} />
               </div>
             )}
             {isMobile && (
               <div style={{ padding: "24px 20px", borderTop: "1px solid rgba(240,232,220,0.06)" }}>
-                <InvestmentPanel quantities={quantities} />
+                <InvestmentPanel quantities={quantities} insideEdges={insideEdges} edgeCost={edgeCost} />
               </div>
             )}
           </div>
@@ -1629,7 +1921,7 @@ function QuoteModal({ onClose, closing }: { onClose: () => void; closing?: boole
               </form>
             </div>
             <div style={{ padding: isMobile ? "24px 20px" : "48px 28px", borderTop: isMobile ? "1px solid rgba(240,232,220,0.06)" : "none" }}>
-              <InvestmentPanel quantities={quantities} />
+              <InvestmentPanel quantities={quantities} insideEdges={insideEdges} edgeCost={edgeCost} />
               <div style={{ marginTop: "28px", paddingTop: "20px", borderTop: "1px solid rgba(240,232,220,0.07)" }}>
                 {finish && <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "11px", color: "rgba(240,232,220,0.3)", marginBottom: "6px" }}>Finish: {finish.charAt(0).toUpperCase() + finish.slice(1)}</p>}
                 {(colour || customColour) && <p style={{ fontFamily: "'Jost', sans-serif", fontWeight: 300, fontSize: "11px", color: "rgba(240,232,220,0.3)" }}>Colour: {customColour || colour}</p>}
